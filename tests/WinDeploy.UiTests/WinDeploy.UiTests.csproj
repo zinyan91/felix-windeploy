@@ -14,6 +14,8 @@
     <ProjectReference Include="..\..\src\WinDeploy\WinDeploy.csproj" />
     <ProjectReference Include="..\..\src\WinDeploy.Core\WinDeploy.Core.csproj" />
     <ProjectReference Include="..\..\src\WinDeploy.Storage\WinDeploy.Storage.csproj" />
-    <ProjectReference Include="..\..\..\felix-desktop\Felix.UI\Felix.UI.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Felix.UI" Version="1.0.0" />
   </ItemGroup>
 </Project>

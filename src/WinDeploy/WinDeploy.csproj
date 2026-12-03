@@ -9,6 +9,7 @@
     <RootNamespace>Felix.WindowSetup</RootNamespace>
     <AssemblyName>FelixWinDeploy</AssemblyName>
     <Product>Felix WinDeploy</Product>
+    <Version>2.0.1</Version>
     <AssemblyTitle>Felix WinDeploy</AssemblyTitle>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Resources\windeploy.ico</ApplicationIcon>
@@ -31,6 +32,8 @@
   <ItemGroup>
     <ProjectReference Include="..\WinDeploy.Core\WinDeploy.Core.csproj" />
     <ProjectReference Include="..\WinDeploy.Storage\WinDeploy.Storage.csproj" />
-    <ProjectReference Include="..\..\..\felix-desktop\Felix.UI\Felix.UI.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Felix.UI" Version="1.0.0" />
   </ItemGroup>
 </Project>

@@ -10,7 +10,7 @@ internal static partial class PackUriAudit
     {
         WpfTestHost.EnsureApp();
         var repoRoot = FindRepoRoot();
-        var felixUiRoot = Path.GetFullPath(Path.Combine(repoRoot, "..", "felix-desktop", "Felix.UI"));
+        var felixUiRoot = Path.GetFullPath(Path.Combine(repoRoot, "..", "felix-ui", "Felix.UI"));
         var roots = new (string Dir, string Assembly)[]
         {
             (Path.Combine(repoRoot, "src", "WinDeploy"), "FelixWinDeploy"),
