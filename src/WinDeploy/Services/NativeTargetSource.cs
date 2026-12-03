@@ -12,10 +12,11 @@ public sealed class NativeTargetSource : ITargetSource
             cancellationToken.ThrowIfCancellationRequested();
             var snapshot = NativeStorageReader.Read();
             StorageSnapshotRules.Check(snapshot);
-            return snapshot.Disks.Select(Map).ToArray();
+            var isWinPe = PeEnvironment.IsWinPe;
+            return snapshot.Disks.Select(disk => Map(disk, isWinPe)).ToArray();
         }, cancellationToken);
 
-    internal static TargetDiskFacts Map(StorageDisk disk)
+    internal static TargetDiskFacts Map(StorageDisk disk, bool isWinPe = false)
     {
         var partitions = disk.Partitions.Select(partition =>
         {
@@ -49,7 +50,7 @@ public sealed class NativeTargetSource : ITargetSource
             disk.Style,
             disk.Size,
             disk.HoldsPeMedia,
-            disk.Partitions.Any(partition => partition.IsBoot || partition.HasBootManager),
+            disk.Partitions.Any(partition => partition.IsBoot || (!isWinPe && partition.HasBootManager)),
             disk.IsReadOnly,
             disk.IsOffline,
             disk.IsDynamic,

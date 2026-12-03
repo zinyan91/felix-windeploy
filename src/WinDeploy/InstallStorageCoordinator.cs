@@ -8,6 +8,16 @@ public sealed class InstallStorageCoordinator
 {
     private readonly List<string> dynamicTemporaryAccessPaths = [];
 
+    internal static string ResolveReviewedSystemRoot(InstallTarget target)
+    {
+        var disk = ResolveReviewedDisk(NativeStorageReader.Read(), target);
+        var partition = ResolveReviewedPartition(disk, target.EfiSystemPartition);
+        var volume = NativeStorageReader.ProbeVolumes().SingleOrDefault(candidate =>
+            candidate.DiskNumber == disk.Number && candidate.Offset == partition.Offset && candidate.Serial == partition.VolumeSerial)
+            ?? throw new InvalidOperationException("The reviewed EFI/System volume is unavailable.");
+        return volume.Paths.FirstOrDefault(path => path.Length == 3 && path[1] == ':') ?? volume.Name;
+    }
+
     public async Task<PreparedInstallation> PrepareAsync(
         WindowSetupRequest request,
         string runDirectory,
@@ -68,9 +78,10 @@ public sealed class InstallStorageCoordinator
                 }
                 if (request.Target.Firmware == FirmwareMode.BiosMbr)
                 {
-                    await MarkSystemPartitionActiveAsync(
-                        disk,
-                        request.Target.EfiSystemPartition);
+                    var system = sharedSystem
+                        ? ResolveFormattedWindowsPartition(disk, request.Target.WindowsPartition)
+                        : ResolveReviewedPartition(disk, request.Target.EfiSystemPartition);
+                    await MarkSystemPartitionActiveAsync(disk, system);
                 }
                 if (createRecovery &&
                     request.Target.RecoveryPartition.Identity != "none")
@@ -342,17 +353,15 @@ public sealed class InstallStorageCoordinator
     {
         var partition = ResolveReviewedPartition(disk, target);
         await VerifyDiskPartSelectionAsync(disk, partition);
-        var type = disk.Style == "GPT"
-            ? $"set id=DE94BBA4-06D1-4D40-A16A-BFD50179D6AC\ngpt attributes=0x8000000000000001\n"
-            : "set id=27 override\n";
+
         var formatLine = partition.FileSystem.Equals("NTFS", StringComparison.OrdinalIgnoreCase)
             ? ""
             : "format quick fs=ntfs label=Recovery override\n";
-        await DiskPart.RunAsync(
-            DiskPart.SelectPartition(disk.Number, partition.Number) +
-            type +
-            formatLine +
-            $"assign letter={letter} noerr\n");
+        var assign = $"assign letter={letter} noerr\n";
+        var prepare = disk.Style == "GPT"
+            ? "set id=DE94BBA4-06D1-4D40-A16A-BFD50179D6AC\ngpt attributes=0x8000000000000001\n" + formatLine + assign
+            : formatLine + assign + "set id=27 override\n";
+        await DiskPart.RunAsync(DiskPart.SelectPartition(disk.Number, partition.Number) + prepare);
     }
 
     private static async Task EnsureAccessPathAsync(
@@ -373,9 +382,8 @@ public sealed class InstallStorageCoordinator
 
     private static async Task MarkSystemPartitionActiveAsync(
         StorageDisk disk,
-        PartitionTarget target)
+        StoragePartition partition)
     {
-        var partition = ResolveReviewedPartition(disk, target);
         if (partition.IsActive)
         {
             return;
@@ -384,6 +392,20 @@ public sealed class InstallStorageCoordinator
         await DiskPart.RunAsync(
             DiskPart.SelectPartition(disk.Number, partition.Number) +
             "active\n");
+    }
+
+    private static StoragePartition ResolveFormattedWindowsPartition(StorageDisk disk, PartitionTarget reviewed)
+    {
+        return disk.Partitions.SingleOrDefault(partition =>
+                   partition.Number == reviewed.Number &&
+                   partition.Offset == reviewed.Offset &&
+                   partition.Size == reviewed.Size &&
+                   partition.Guid == reviewed.Guid &&
+                   partition.MbrTypeByte == 0x07 &&
+                   !partition.Unallocated && !partition.IsLogical &&
+                   partition.Label == "Windows" &&
+                   partition.FileSystem.Equals("NTFS", StringComparison.OrdinalIgnoreCase))
+               ?? throw new InvalidOperationException("The formatted BIOS Windows partition does not match the reviewed geometry.");
     }
 
     private static StoragePartition ResolveReviewedPartition(
@@ -470,7 +492,8 @@ public sealed class InstallStorageCoordinator
         }
 
         var windows = Map(letters.Windows, "Windows");
-        var sharedSystem = reviewed.Firmware == FirmwareMode.BiosMbr &&
+        var sharedSystem = reviewed.Mode == InstallTargetMode.ExistingPartition &&
+            reviewed.Firmware == FirmwareMode.BiosMbr &&
             reviewed.WindowsPartition.Identity.Equals(reviewed.EfiSystemPartition.Identity, StringComparison.OrdinalIgnoreCase);
         var system = sharedSystem ? windows : Map(letters.System, "System");
         var recovery = letters.Recovery is char recoveryLetter

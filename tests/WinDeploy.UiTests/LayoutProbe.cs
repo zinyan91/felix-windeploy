@@ -105,6 +105,35 @@ internal static class LayoutProbe
         vm.Target.SelectDiskForErase(vm.Target.Disks[2]);
         FlushRender(window);
         Assert(vm.Target.Disks[2].HasPlannedLayout && vm.Target.Disks[2].PlannedLayout!.Count == 4, "Erase layout must contain 4 items.");
+        var eraseReview = new ReviewDialog(new ReviewViewModel(vm.CreateRequest(), vm.Target.Summary!))
+        {
+            WindowStartupLocation = WindowStartupLocation.Manual,
+            Left = -20000,
+            Top = -20000,
+            ShowActivated = false,
+            ShowInTaskbar = false
+        };
+        eraseReview.Show();
+        try
+        {
+            var confirm = (Button)eraseReview.FindName("ConfirmButton");
+            var input = (TextBox)eraseReview.FindName("DiskNumberBox");
+            FlushRender(eraseReview);
+            Assert(!confirm.IsEnabled, "Erase confirmation must start disabled.");
+            input.Text = "0";
+            FlushRender(eraseReview);
+            Assert(!confirm.IsEnabled, "Typing a different disk number must leave confirmation disabled.");
+            input.Text = "2";
+            FlushRender(eraseReview);
+            Assert(confirm.IsEnabled, "Typing the selected disk number must enable confirmation.");
+            confirm.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert(eraseReview.Confirmed && !eraseReview.IsVisible, "Confirm must close the review with the selected disk.");
+        }
+        finally
+        {
+            if (eraseReview.IsVisible)
+                eraseReview.Close();
+        }
         if (!string.IsNullOrWhiteSpace(captureDir))
         {
             CaptureWindow(window, Path.Combine(captureDir, "02-main-erase-dark.png"));
@@ -213,6 +242,51 @@ internal static class LayoutProbe
         reviewDialog.UpdateLayout();
         Assert(((FrameworkElement)reviewDialog.FindName("ConfirmButton")).ActualHeight > 0, "ReviewDialog ConfirmButton did not render.");
         reviewDialog.Close();
+
+        var biosDisk = MbrDataDisk(2);
+        var shared = biosDisk.Partitions.Single();
+        var sharedTarget = new PartitionTarget("bios-shared", "F: Data");
+        var biosTarget = vm.CreateRequest().Target with
+        {
+            Mode = InstallTargetMode.ExistingPartition,
+            Firmware = FirmwareMode.BiosMbr,
+            WindowsPartition = sharedTarget,
+            EfiSystemPartition = sharedTarget,
+            RecoveryPartition = new("none", "Do not use"),
+            DiskNumber = biosDisk.Number,
+            DiskModel = biosDisk.Model,
+            DiskBus = biosDisk.Bus
+        };
+        var biosRequest = vm.CreateRequest() with { Target = biosTarget };
+        var biosReview = new ReviewDialog(new ReviewViewModel(biosRequest,
+            TargetSummaries.ForPartitionMode(biosDisk, new(shared, shared, null))));
+        var biosRows = (ItemsControl)biosReview.FindName("RowsList");
+        Assert(biosRows.Items.Cast<ReviewDialog.DisplayRow>().Any(row => row.Value == "F: Data (mark active)"),
+            "BIOS review must show that the shared System partition will be marked active.");
+        biosReview.Close();
+
+        LanguageService.Apply(AppLanguage.Vietnamese, save: false);
+        var viBiosReview = new ReviewDialog(new ReviewViewModel(biosRequest,
+            TargetSummaries.ForPartitionMode(biosDisk, new(shared, shared, null))));
+        var viBiosRows = (ItemsControl)viBiosReview.FindName("RowsList");
+        Assert(viBiosRows.Items.Cast<ReviewDialog.DisplayRow>().Any(row => row.Value == "F: Data (đặt cờ active)"),
+            "Vietnamese BIOS review must show the localized active operation.");
+        if (!string.IsNullOrWhiteSpace(captureDir))
+        {
+            viBiosReview.Show();
+            FlushRender(viBiosReview);
+            CaptureWindow(viBiosReview, Path.Combine(captureDir, "09-bios-review-vi.png"));
+        }
+        viBiosReview.Close();
+        LanguageService.Apply(AppLanguage.English, save: false);
+
+        var alreadyActive = shared with { IsActive = true };
+        var activeReview = new ReviewDialog(new ReviewViewModel(biosRequest,
+            TargetSummaries.ForPartitionMode(biosDisk, new(alreadyActive, alreadyActive, null))));
+        var activeRows = (ItemsControl)activeReview.FindName("RowsList");
+        Assert(activeRows.Items.Cast<ReviewDialog.DisplayRow>().Single(row => row.Label == "EFI / System").Value == "F: Data",
+            "BIOS review must omit the operation when the System partition is already active.");
+        activeReview.Close();
 
         var unattendDialog = new UnattendDialog
         {
@@ -367,7 +441,7 @@ internal static class LayoutProbe
         window.Dispatcher.Invoke(() => { }, DispatcherPriority.Render);
     }
 
-    private static void CaptureWindow(Window window, string filePath)
+    internal static void CaptureWindow(Window window, string filePath)
     {
         var visual = VisualTreeHelper.GetChildrenCount(window) > 0
             ? VisualTreeHelper.GetChild(window, 0) as Visual ?? window

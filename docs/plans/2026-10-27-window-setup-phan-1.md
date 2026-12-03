@@ -415,8 +415,36 @@ Các lượt (mỗi lượt một VM/đích riêng, chụp màn hình từng bư
 4. Gen1, đích 64 GiB MBR một partition NTFS chưa active (dựng trên host): nguồn ISO, Install to partition (System trùng Windows, review ghi đặt active), có Unattend → desktop.
 5. Trong lượt 1 hoặc 3 trước khi cài: đĩa payload (chứa image, app, answer file) mờ với lý do; Find Source liệt kê đúng ISO, WIM, SWM trên payload và không có `boot.wim`.
 
-- [ ] **Step 1: Viết `WindowSetupVm.ps1`**, chạy `Prepare` + `Start` + `Screen` cho Gen2 và Gen1, xác nhận PE lên desktop ở cả hai.
-- [ ] **Step 2: Chạy lượt 1–5**, lưu ảnh, log, `manifest.json` vào `artifacts/hyperv/FelixPE-26.5.2/validation/window-setup-phan-1-<run-id>/`.
-- [ ] **Step 3: Viết biên bản nghiệm thu** (hash, kết quả từng lượt, lỗi mới thấy, giới hạn còn lại); cập nhật README và plan gốc; soát văn bản theo skill `writing`.
-- [ ] **Step 4: Dọn**: gỡ VM thử và fixture `.tmp` sau khi đã lưu bằng chứng và kiểm không còn VM nào tham chiếu tới VHD; xoá đồ tạm.
-- [ ] **Step 5: Checkpoint**
+- [x] Dùng bộ chạy trong repo Felix WinDeploy. Ảnh Hyper-V xác nhận FelixPE 26.5.7 lên desktop trên Gen1 và Gen2.
+- [x] Gen2 cài sạch từ ISO chọn bằng Find Source, boot tới desktop và xác nhận quyền Administrators, EditionID và WinRE. Lượt 0ca389f2.
+- [x] Gen2 cài vào phân vùng GPT có sẵn từ WIM qua cửa sổ chính. Lượt f1ec82bc vào OOBE và giữ Data cùng mục BCD qua lần khởi động.
+- [x] Gen1 cài sạch từ SWM qua bộ chạy tích hợp. Lượt 61dd1b83 vào desktop, xác nhận quyền Administrators, EditionID và WinRE. Lượt a3c64ce1 kiểm thêm mã phân vùng Recovery 0x27.
+- [x] Gen1 cài từ ISO vào phân vùng NTFS dùng chung Windows/System qua cửa sổ chính. Lượt 81ed2aac xác nhận thao tác đặt active, đối chiếu cờ sau cài và boot tới desktop trên cùng VHDX.
+- [x] Find Source nhận ISO, WIM và SWM, loại boot.wim. Lượt 0ca389f2 cũng xác nhận đĩa chứa bộ cài bị khóa trong cửa sổ chính.
+- [x] Lưu ảnh, nhật ký và manifest SHA-256. Đã đối chiếu lại 78 tệp thuộc năm lượt 0ca389f2, f1ec82bc, 61dd1b83, 81ed2aac và 516dbcf2. Xem [biên bản Hyper-V](../specs/2026-12-03-felix-windeploy-hyperv.md).
+- [ ] Dọn thư mục tạm sau khi lưu bằng chứng. Hai thư mục build recovery-type-core và mbr-recovery-paths-build còn nguyên do môi trường chặn lệnh dọn.
+- [x] Checkpoint kiểm thử. Core và LayoutProbe chạy Release đều đạt, kèm các lượt Hyper-V ở trên. GitHub main ở abd5691. Bản sửa còn trong worktree local.
+
+#### Kết quả trên Felix WinDeploy (03/12/2026)
+
+- Gen2 UEFI/GPT cài từ ISO vào VHDX trắng và boot tới desktop với tài khoản thử. Còn kiểm nhóm quyền và trạng thái WinRE sau boot.
+- Gen1 BIOS/MBR cài từ bộ SWM bốn phần. Hậu kiểm trong FelixPE đạt, nhưng VM báo không tìm thấy hệ điều hành khi boot từ VHDX đích. Ca BIOS vẫn mở.
+- Chưa nghiệm thu cài vào phân vùng có sẵn, giữ dữ liệu và BCD, hoặc Find Source từ giao diện. [Biên bản trên Felix WinDeploy](../specs/2026-12-03-felix-windeploy-hyperv.md)
+
+- Đã thêm runner cài từ WIM vào phân vùng GPT có sẵn và fixture tạo bản sao VHDX để lưu `Data` cùng mục BCD. Build Release đạt. Runner từ chối khi chạy ngoài WinPE hoặc thiếu giá trị cho `--existing-fixture`. Còn chạy toàn bộ ca trên Hyper-V và xác nhận đến OOBE.
+- Đã sửa lỗi đọc BCD ở trường device và osdevice chứa ký tự ổ. Ca hồi quy tái hiện lỗi và Window Setup Core tests đạt sau sửa.
+- Khi cài vào phân vùng có sẵn và chọn giữ menu boot, hậu kiểm báo lỗi nếu mục cần giữ vẫn có cùng ID nhưng trỏ sang phân vùng khác, hoặc nếu tệp BCD hiện có không đọc được. Core tests và build Release đạt. Còn đo trên VM.
+- Với EFI/System tách riêng, runner kiểm khả năng đọc BCD trước khi format Windows nếu chọn giữ menu boot. Kiểm thử lõi xác nhận lỗi đọc chặn trước bước ghi và tùy chọn xóa menu bỏ qua bước đọc. Build Release đạt. Đường đọc EFI không có ký tự ổ vẫn cần kiểm trong FelixPE.
+- Kiểm thử Release trên Windows Desktop đạt ở ba chế độ UI runner gồm --viewmodels, --layout và --wimlib. Đã kiểm hộp Review, Find Source lọc edition WinPE bằng dữ liệu mô phỏng và wimlib chụp, xác minh, apply WIM thử. Task 11 vẫn cần kiểm nguồn và luồng cài thực trong FelixPE. Get-VM hiện trả lỗi thiếu quyền trên host.
+- Đã xác định và sửa lỗi BIOS/MBR ghi boot files vào phân vùng Windows trong chế độ xoá đĩa. Bản sao VHDX boot tới desktop sau khi dựng BCDBoot vào System active. Ca kiểm bố cục MBR trên VHDX đạt với mã đã sửa. Lượt cài sạch bằng bản sửa được kiểm riêng.
+- Lượt cài sạch Gen1 BIOS/MBR từ SWM bằng bản đã sửa đã boot tới desktop. Còn kiểm WinRE sau boot, ca BIOS dùng chung Windows/System và ca GPT giữ Data cùng BCD.
+- Ca cài lại từ WIM đã vào OOBE và giữ SHA-256 của tệp mẫu trên Data sau boot. Mục Keep entry của fixture đầu dùng tham chiếu VHD từ host, nên ca giữ BCD trỏ đến Data cần chạy lại với bước gán tham chiếu trong FelixPE.
+
+- Ca GPT giữ Data và BCD đã đạt trên VM WinDeploy-E2E-f271bd36. Ảnh xác nhận menu còn Keep entry và Windows vào OOBE. Runner trong FelixPE xác nhận checksum, vị trí phân vùng và cả hai trường BCD trước cài, sau cài và sau boot. Luồng chọn và xác nhận đích trên giao diện còn chờ kiểm.
+
+- Ca Gen1 cài vào phân vùng NTFS dùng chung Windows/System đã đạt trên WinDeploy-E2E-35a87db2. Cờ active chuyển từ tắt sang bật và VM boot từ VHDX tới desktop FelixAdmin.
+- Find Source trong FelixPE đã nhận ISO, WIM, SWM và bỏ boot.wim trên VM Gen2 WinDeploy-E2E-d7bf409e. Gen1 WinDeploy-E2E-61dd1b83 xác nhận hostname, quyền Administrators, EditionID Professional và WinRE Enabled sau boot. Còn đo các thông tin sau boot trên Gen2 và kiểm chọn đích, xác nhận cài qua giao diện.
+- Gen2 WinDeploy-E2E-f0ca97b6 xác nhận hostname, quyền Administrators, EditionID Professional và WinRE Enabled sau boot.
+- Ca xác nhận GPT WinDeploy-E2E-52fbe73d qua sau khi sửa nhận diện đĩa có BCD trong FelixPE. Đĩa nguồn bị chặn, màn hình Review giữ Data và chấp nhận đích. Còn kiểm đường gọi trình cài từ cửa sổ chính.
+- Lượt WinDeploy-E2E-f1ec82bc đã cài từ cửa sổ chính, boot vào OOBE và giữ Data cùng BCD sau boot.
+- Gen1 WinDeploy-E2E-a3c64ce1 cài sạch từ SWM, đọc được mã MBR 0x27 ở phân vùng Recovery và xác nhận WinRE Enabled sau boot.

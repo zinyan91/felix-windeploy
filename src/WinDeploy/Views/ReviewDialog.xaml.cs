@@ -1,4 +1,5 @@
 using System.Windows;
+using Felix.WindowSetup.Core;
 using Felix.WindowSetup.ViewModels;
 
 namespace Felix.WindowSetup.Views;
@@ -12,8 +13,13 @@ public partial class ReviewDialog : Window
         ViewModel = viewModel;
         InitializeComponent();
         DataContext = ViewModel;
+        var setActive = viewModel.Request.Target.Mode == InstallTargetMode.ExistingPartition &&
+            viewModel.Summary.Lines.Any(line => line.Effects.Contains(SummaryEffect.SetActive));
         RowsList.ItemsSource = ViewModel.Rows
-            .Select(row => new DisplayRow(TryFindResource(row.LabelKey) as string ?? row.LabelKey, row.Value))
+            .Select(row => new DisplayRow(TryFindResource(row.LabelKey) as string ?? row.LabelKey,
+                setActive && row.LabelKey == "WS_Review_SystemPartition"
+                    ? string.Format((string)FindResource("WS_Review_SystemSetActive"), row.Value)
+                    : row.Value))
             .ToArray();
     }
 

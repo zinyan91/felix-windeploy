@@ -297,7 +297,8 @@ public static class WindowSetupPreflightTests
             createRecovery: true);
         Assert(mbr.Script.Contains("convert mbr"), "BIOS layout should convert the target disk to MBR.");
         Assert(mbr.Script.Contains("active"), "BIOS layout should mark the System partition active.");
-        Assert(mbr.Script.Contains("set id=27 override"), "MBR layout should set the Recovery type.");
+        Assert(mbr.Script.Contains("format quick fs=ntfs label=Recovery\nassign letter=R\nset id=27 override\n"),
+            "MBR layout must set the Recovery type after formatting and assigning the letter.");
 
         var withoutRecovery = InstallDiskLayoutBuilder.Create(
             5,
@@ -684,6 +685,18 @@ public static class WindowSetupPreflightTests
             Assert(!verifyFailed.Succeeded && !verifyFailed.WriteStarted && !verifyFailedPlatform.PrepareCalled,
                 "A failed verification must abort before disk writes begin.");
 
+            var unreadableBoot = new FakeInstallationPlatform(bootValidationFails: true);
+            var bootFailure = await new WindowInstallationRunner(unreadableBoot).RunAsync(CreateRequest(), root);
+            Assert(!bootFailure.Succeeded && !bootFailure.WriteStarted && !unreadableBoot.PrepareCalled &&
+                bootFailure.Error == "Unreadable existing BCD.",
+                "An unreadable existing boot store must stop installation before formatting.");
+
+            var clearBoot = new FakeInstallationPlatform(bootValidationFails: true);
+            var clearBootRequest = CreateRequest() with { Options = new InstallOptions(ClearBootMenu: true) };
+            var clearBootOutcome = await new WindowInstallationRunner(clearBoot).RunAsync(clearBootRequest, root);
+            Assert(clearBootOutcome.Succeeded && clearBoot.PrepareCalled && !clearBoot.BootValidationCalled,
+                "Explicitly replacing the boot menu does not require reading the existing store.");
+
             var noVerifyPlatform = new FakeInstallationPlatform();
             var noVerifyOutcome = await new WindowInstallationRunner(noVerifyPlatform).RunAsync(
                 CreateRequest() with { Options = new InstallOptions(VerifyImage: false) },
@@ -872,8 +885,8 @@ public static class WindowSetupPreflightTests
             "GPT shrink recovery script must shrink Windows and create hidden GPT recovery.");
 
         var mbrShrink = InstallDiskLayoutBuilder.CreateShrinkRecoveryScript(1, 2, FirmwareMode.BiosMbr, 1024, 'R');
-        Assert(mbrShrink.Contains("set id=27 override"),
-            "MBR shrink recovery script must set type 27.");
+        Assert(mbrShrink.Contains("format quick fs=ntfs label=Recovery\nassign letter=R\nset id=27 override\n"),
+            "MBR shrink recovery must set type 27 after formatting and assigning the letter.");
 
         var parallelArgs = ParallelWindowsPlanner.BuildBcdBootArguments(
             new ParallelWindowsEntry('E', @"E:\Windows", "Old Windows"),
@@ -1087,11 +1100,12 @@ public static class WindowSetupPreflightTests
         }
     }
 
-    private sealed class FakeInstallationPlatform(int engineExitCode = 0, int verifyExitCode = 0) : IInstallationPlatform
+    private sealed class FakeInstallationPlatform(int engineExitCode = 0, int verifyExitCode = 0, bool bootValidationFails = false) : IInstallationPlatform
     {
         public bool CleanupSucceeded { get; private set; }
         public bool VerifyCalled { get; private set; }
         public bool PrepareCalled { get; private set; }
+        public bool BootValidationCalled { get; private set; }
         public bool ConfigureRecoveryCalled { get; private set; }
         public List<string> CallOrder { get; } = [];
 
@@ -1115,6 +1129,14 @@ public static class WindowSetupPreflightTests
             CallOrder.Add("Stage");
             return Task.FromResult<StagedDriverArtifacts?>(
                 new StagedDriverArtifacts(Path.Combine(runDirectory, "Drivers"), null, null, 2));
+        }
+
+        public Task ValidateExistingBootAsync(WindowSetupRequest request, CancellationToken cancellationToken)
+        {
+            BootValidationCalled = true;
+            if (bootValidationFails)
+                throw new InvalidOperationException("Unreadable existing BCD.");
+            return Task.CompletedTask;
         }
 
         public Task<PreparedInstallation> PrepareTargetAsync(

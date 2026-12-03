@@ -33,4 +33,4 @@ powershell -ExecutionPolicy Bypass -File scripts\Publish-WinDeploy.ps1
 ## Phạm vi chưa tự động hoá
 
 - Bài kiểm thử `WinDeploy.IntegrationTests` tạo VHDX thật cần chạy dưới quyền Administrator kèm đường dẫn tệp ISO Windows.
-- Quá trình khởi động thực tế sau cài đặt trên máy ảo Hyper-V (`UEFI / GPT`, `BIOS / MBR` và `WinRE`) cần nghiệm thu thủ công.
+- Kết quả cài và khởi động Windows trên Hyper-V được ghi trong [biên bản nghiệm thu](docs/specs/2026-12-03-felix-windeploy-hyperv.md). Xem [cách chạy harness](tests/vm/README.md) để chạy lại từng cấu hình.

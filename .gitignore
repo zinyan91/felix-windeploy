@@ -33,3 +33,4 @@ project.assets.json
 !.env.example
 Thumbs.db
 desktop.ini
+/artifacts/hyperv/

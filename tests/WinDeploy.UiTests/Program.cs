@@ -28,6 +28,23 @@ internal static class Program
             case "--wimlib":
                 WimlibEndToEndTests.RunAsync().GetAwaiter().GetResult();
                 break;
+            case "--felixpe-existing-install":
+            case "--felixpe-existing-review":
+                if (args.Length != 3) throw new ArgumentException("Fixture manifest and image path required.");
+                FelixPeExistingReviewProbe.Run(args[1], args[2], install: mode == "--felixpe-existing-install");
+                break;
+            case "--felixpe-bios-install":
+            case "--felixpe-bios-review":
+                if (args.Length != 4) throw new ArgumentException("Fixture manifest, image and output required.");
+                FelixPeBiosReviewProbe.Run(args[1], args[2], args[3], install: mode == "--felixpe-bios-install");
+                break;
+            case "--felixpe-clean-gpt":
+                if (args.Length != 2) throw new ArgumentException("Payload root required.");
+                FelixPeCleanInstallProbe.Run(args[1]);
+                break;
+            case "--felixpe-find-source":
+                FelixPeFindSourceProbe.Run(args.Length == 2 ? args[1] : throw new ArgumentException("Payload root required."));
+                break;
             case "--live-smoke":
                 RunLiveSmokeAsync().GetAwaiter().GetResult();
                 break;

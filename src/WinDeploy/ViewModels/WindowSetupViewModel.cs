@@ -982,6 +982,9 @@ public sealed class WindowSetupViewModel : ObservableObject
                 "FelixPE",
                 "WindowSetup");
             var outcome = await runner.RunAsync(CreateRequest(), journalRoot, progress);
+            var exported = outcome.ExportedLogDirectory;
+            if (exported is not null && !Directory.Exists(exported))
+                outcome = outcome with { ExportedLogDirectory = null };
             InstallLogPath = outcome.ExportedLogDirectory ?? outcome.RunDirectory;
             return outcome;
         }

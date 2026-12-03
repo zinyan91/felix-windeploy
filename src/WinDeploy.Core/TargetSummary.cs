@@ -55,7 +55,7 @@ public static class TargetSummaries
             if (selection.Windows == selection.System)
             {
                 var effects = new List<SummaryEffect> { SummaryEffect.Format, SummaryEffect.AddBootFiles };
-                if (diskStyleIsBios(disk))
+                if (diskStyleIsBios(disk) && !selection.System.IsActive)
                 {
                     effects.Add(SummaryEffect.SetActive);
                 }

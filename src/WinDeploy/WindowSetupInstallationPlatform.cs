@@ -528,16 +528,40 @@ public sealed class WindowSetupInstallationPlatform : IInstallationPlatform
             missing));
     }
 
-    public async Task<IReadOnlyList<BcdEntry>> ReadBootEntriesAsync(
+    public async Task ValidateExistingBootAsync(WindowSetupRequest request, CancellationToken cancellationToken)
+    {
+        var target = request.Target;
+        if (target.WindowsPartition.Offset == target.EfiSystemPartition.Offset &&
+            target.WindowsPartition.Number == target.EfiSystemPartition.Number)
+            return;
+
+        var root = InstallStorageCoordinator.ResolveReviewedSystemRoot(target);
+        await ReadBootEntriesAtRootAsync(root, target.Firmware, cancellationToken);
+    }
+
+    public Task<IReadOnlyList<BcdEntry>> ReadBootEntriesAsync(
         PreparedInstallation installation,
         CancellationToken cancellationToken)
     {
         var target = installation.Request.Target;
         var system = RequireLetter(target.EfiSystemPartition);
-        var store = target.Firmware == FirmwareMode.UefiGpt
-            ? $@"{system}:\EFI\Microsoft\Boot\BCD"
-            : $@"{system}:\Boot\BCD";
-        if (!File.Exists(store))
+        return ReadBootEntriesAtRootAsync($@"{system}:\", target.Firmware, cancellationToken);
+    }
+
+    private static async Task<IReadOnlyList<BcdEntry>> ReadBootEntriesAtRootAsync(
+        string root, FirmwareMode firmware, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var store = Path.Combine(root, firmware == FirmwareMode.UefiGpt ? @"EFI\Microsoft\Boot\BCD" : @"Boot\BCD");
+        try
+        {
+            File.GetAttributes(store);
+        }
+        catch (FileNotFoundException)
+        {
+            return [];
+        }
+        catch (DirectoryNotFoundException)
         {
             return [];
         }
@@ -546,10 +570,11 @@ public sealed class WindowSetupInstallationPlatform : IInstallationPlatform
             ?? throw new FileNotFoundException("bcdedit.exe is not available.", SystemTools.BcdEdit);
         var result = await SystemTools.RunAsync(bcdedit, ["/store", store, "/enum", "all", "/v"]);
         if (result.ExitCode != 0)
-        {
-            return [];
-        }
-        return BootMenu.Parse(result.Output);
+            throw new InvalidOperationException(result.Output.Trim());
+        var entries = BootMenu.Parse(result.Output);
+        if (entries.Count == 0)
+            throw new InvalidOperationException("No boot entries could be read from the existing BCD store.");
+        return entries;
     }
 
     public Task<string?> ExportRunLogAsync(

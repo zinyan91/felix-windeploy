@@ -52,11 +52,13 @@ public sealed record InstallationVerificationResult(
     bool LoaderPresent,
     bool BootStorePresent,
     IReadOnlyList<string> MissingFiles,
-    IReadOnlyList<string>? MissingBootEntries = null)
+    IReadOnlyList<string>? MissingBootEntries = null,
+    IReadOnlyList<string>? RedirectedBootEntries = null)
 {
     public IReadOnlyList<string> MissingBootEntryIdentifiers => MissingBootEntries ?? [];
+    public IReadOnlyList<string> RedirectedBootEntryIdentifiers => RedirectedBootEntries ?? [];
     public bool Succeeded => WindowsFilesPresent && LoaderPresent && BootStorePresent &&
-        MissingFiles.Count == 0 && MissingBootEntryIdentifiers.Count == 0;
+        MissingFiles.Count == 0 && MissingBootEntryIdentifiers.Count == 0 && RedirectedBootEntryIdentifiers.Count == 0;
 }
 
 public sealed record InstallationOutcome(
@@ -82,6 +84,8 @@ public interface IInstallationPlatform
         IProgress<InstallProgressUpdate>? progress,
         CancellationToken cancellationToken) =>
         Task.FromResult<StagedDriverArtifacts?>(null);
+
+    Task ValidateExistingBootAsync(WindowSetupRequest request, CancellationToken cancellationToken) => Task.CompletedTask;
 
     Task<PreparedInstallation> PrepareTargetAsync(
         WindowSetupRequest request,
@@ -223,12 +227,18 @@ public sealed class WindowInstallationRunner(IInstallationPlatform platform)
             }
 
             await CheckSafeStopAsync(InstallRunStage.PrepareTarget);
+            var preserveBootMenu = request.Target.Mode == InstallTargetMode.ExistingPartition && request.Options?.ClearBootMenu != true;
+            if (preserveBootMenu)
+            {
+                await platform.ValidateExistingBootAsync(request, cancellationToken);
+            }
+            cancellationToken.ThrowIfCancellationRequested();
             writeStarted = true;
             await journal.UpdateAsync(InstallRunStage.PrepareTarget, InstallStageState.Running, true, null);
             Report(InstallRunStage.PrepareTarget, InstallStageState.Running, "Preparing target partitions", 20);
             prepared = await platform.PrepareTargetAsync(request, runDirectory, progress, CancellationToken.None);
             journal.UseRequest(prepared.Request);
-            if (request.Target.Mode == InstallTargetMode.ExistingPartition)
+            if (preserveBootMenu)
             {
                 beforeBootEntries = await platform.ReadBootEntriesAsync(prepared, CancellationToken.None);
             }
@@ -289,11 +299,13 @@ public sealed class WindowInstallationRunner(IInstallationPlatform platform)
                 var afterBootEntries = await platform.ReadBootEntriesAsync(prepared, CancellationToken.None);
                 var device = $"partition={prepared.Request.Target.WindowsPartition.AccessPath}";
                 var missing = BootMenu.Missing(beforeBootEntries, afterBootEntries, device);
-                if (missing.Count > 0)
+                var redirected = BootMenu.Redirected(beforeBootEntries, afterBootEntries, device);
+                if (missing.Count > 0 || redirected.Count > 0)
                 {
                     verification = verification with
                     {
-                        MissingBootEntries = missing.Select(entry => entry.Identifier).ToArray()
+                        MissingBootEntries = missing.Select(entry => entry.Identifier).ToArray(),
+                        RedirectedBootEntries = redirected.Select(entry => entry.Identifier).ToArray()
                     };
                 }
             }
@@ -305,7 +317,8 @@ public sealed class WindowInstallationRunner(IInstallationPlatform platform)
             {
                 throw new InvalidOperationException(
                     "Installation verification failed: " +
-                    string.Join(", ", verification.MissingFiles.Concat(verification.MissingBootEntryIdentifiers)));
+                    string.Join(", ", verification.MissingFiles.Concat(verification.MissingBootEntryIdentifiers)
+                        .Concat(verification.RedirectedBootEntryIdentifiers.Select(id => $"redirected boot entry {id}"))));
             }
             await journal.UpdateAsync(InstallRunStage.Completed, InstallStageState.Completed, true, null);
             Report(InstallRunStage.Completed, InstallStageState.Completed, "Windows installation completed", 100);

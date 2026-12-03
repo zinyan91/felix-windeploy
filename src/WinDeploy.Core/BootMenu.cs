@@ -1,10 +1,8 @@
-using System.Text.RegularExpressions;
-
 namespace Felix.WindowSetup.Core;
 
 public sealed record BcdEntry(string Identifier, string Description, string Device, string OsDevice);
 
-public static partial class BootMenu
+public static class BootMenu
 {
     public static IReadOnlyList<BcdEntry> Parse(string enumAllVerboseOutput)
     {
@@ -49,13 +47,10 @@ public static partial class BootMenu
 
         static string Value(string line)
         {
-            var index = line.IndexOf(':');
-            if (index >= 0)
-            {
-                return line[(index + 1)..].Trim();
-            }
             var firstSpace = line.IndexOfAny([' ', '\t']);
-            return firstSpace < 0 ? "" : line[firstSpace..].Trim();
+            if (firstSpace < 0) return "";
+            var value = line.AsSpan(firstSpace + 1).Trim();
+            return value.Length != 0 && value[0] == ':' ? value[1..].TrimStart().ToString() : value.ToString();
         }
     }
 
@@ -69,6 +64,22 @@ public static partial class BootMenu
                 !afterIds.Contains(entry.Identifier) &&
                 !entry.Device.Equals(formattedDevice, StringComparison.OrdinalIgnoreCase) &&
                 !entry.OsDevice.Equals(formattedDevice, StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+    }
+
+    public static IReadOnlyList<BcdEntry> Redirected(
+        IReadOnlyList<BcdEntry> before,
+        IReadOnlyList<BcdEntry> after,
+        string formattedDevice)
+    {
+        return before.Where(entry =>
+                !string.IsNullOrWhiteSpace(entry.OsDevice) &&
+                !entry.Device.Equals(formattedDevice, StringComparison.OrdinalIgnoreCase) &&
+                !entry.OsDevice.Equals(formattedDevice, StringComparison.OrdinalIgnoreCase) &&
+                after.Any(candidate =>
+                    candidate.Identifier.Equals(entry.Identifier, StringComparison.OrdinalIgnoreCase) &&
+                    (!candidate.Device.Equals(entry.Device, StringComparison.OrdinalIgnoreCase) ||
+                     !candidate.OsDevice.Equals(entry.OsDevice, StringComparison.OrdinalIgnoreCase))))
             .ToArray();
     }
 }

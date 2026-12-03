@@ -80,12 +80,12 @@ public static class InstallDiskLayoutBuilder
             lines.Add("set id=DE94BBA4-06D1-4D40-A16A-BFD50179D6AC");
             lines.Add("gpt attributes=0x8000000000000001");
         }
-        else
+        lines.Add("format quick fs=ntfs label=Recovery");
+        lines.Add($"assign letter={char.ToUpperInvariant(recoveryLetter)}");
+        if (firmware == FirmwareMode.BiosMbr)
         {
             lines.Add("set id=27 override");
         }
-        lines.Add("format quick fs=ntfs label=Recovery");
-        lines.Add($"assign letter={char.ToUpperInvariant(recoveryLetter)}");
         return string.Join('\n', lines) + "\n";
     }
 
@@ -154,12 +154,12 @@ public static class InstallDiskLayoutBuilder
             lines.Add("set id=DE94BBA4-06D1-4D40-A16A-BFD50179D6AC");
             lines.Add("gpt attributes=0x8000000000000001");
         }
-        else
+        lines.Add("format quick fs=ntfs label=Recovery");
+        lines.Add($"assign letter={recovery}");
+        if (!gpt)
         {
             lines.Add("set id=27 override");
         }
-        lines.Add("format quick fs=ntfs label=Recovery");
-        lines.Add($"assign letter={recovery}");
     }
 
     public static string CreateFelixWorkShrinkScript(

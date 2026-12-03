@@ -82,6 +82,7 @@
     <sys:String x:Key="WS_Review_Disk">Disk</sys:String>
     <sys:String x:Key="WS_Review_WindowsPartition">Windows partition</sys:String>
     <sys:String x:Key="WS_Review_SystemPartition">EFI / System</sys:String>
+    <sys:String x:Key="WS_Review_SystemSetActive">{0} (mark active)</sys:String>
     <sys:String x:Key="WS_Review_RecoveryPartition">Recovery</sys:String>
     <sys:String x:Key="WS_Review_Keep">Keep</sys:String>
     <sys:String x:Key="WS_Review_Setup">Setup</sys:String>

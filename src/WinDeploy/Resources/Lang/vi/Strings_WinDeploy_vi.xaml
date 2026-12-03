@@ -82,6 +82,7 @@
     <sys:String x:Key="WS_Review_Disk">Đĩa</sys:String>
     <sys:String x:Key="WS_Review_WindowsPartition">Phân vùng Windows</sys:String>
     <sys:String x:Key="WS_Review_SystemPartition">EFI / System</sys:String>
+    <sys:String x:Key="WS_Review_SystemSetActive">{0} (đặt cờ active)</sys:String>
     <sys:String x:Key="WS_Review_RecoveryPartition">Recovery</sys:String>
     <sys:String x:Key="WS_Review_Keep">Giữ nguyên</sys:String>
     <sys:String x:Key="WS_Review_Setup">Thiết lập</sys:String>
